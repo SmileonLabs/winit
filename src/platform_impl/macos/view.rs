@@ -649,6 +649,14 @@ declare_class!(
                 let events_for_nsview = NSArray::from_slice(&[&*event]);
                 self.ivars().in_key_down.set(true);
                 self.ivars().key_interpreted.set(false);
+                // Only the first eligible Korean key can be replayed. Preserve the bounded
+                // history too: inserting the fallback can evict its oldest character.
+                let before_retry = self
+                    .ivars()
+                    .ime_startup
+                    .borrow()
+                    .armed()
+                    .then(|| self.ivars().ime_document.borrow().clone());
                 let outer_key = self.ivars().key_characters.replace(Some(characters));
                 unsafe { self.interpretKeyEvents(&events_for_nsview) };
 
@@ -660,6 +668,12 @@ declare_class!(
                     && self.ime_retry_has_focus();
                 let retry = self.ivars().ime_startup.borrow_mut().finish(serial, same_context);
                 if retry {
+                    if let Some(original) = before_retry {
+                        self.ivars().ime_document.borrow_mut().restore_before_retry(
+                            original,
+                            &mut self.ivars().deferred_key_text.borrow_mut(),
+                        );
+                    }
                     unsafe { self.interpretKeyEvents(&events_for_nsview) };
                 }
                 self.ivars().key_characters.replace(outer_key);
