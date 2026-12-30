@@ -540,14 +540,19 @@ declare_class!(
                 match plain_insert(&string, key_characters.as_deref()) {
                     PlainInsert::KeyText => {
                         let delete = self.replaced(replacement_range);
-                        // The deletion goes before the key's `KeyboardInput`, which `keyDown:`
-                        // sends after this returns.
-                        if delete.is_some() && self.ivars().ime_allowed.get() {
-                            self.notify_ime_enabled();
-                            self.queue_commit(String::new(), delete);
-                        }
                         self.ivars().ime_document.borrow_mut().insert(&string);
-                        if self.ivars().in_key_down.get() {
+                        // Apple Korean can replace the previous ㅋ with ㅋ, then insert a
+                        // second ㅋ in this keyDown. One KeyboardInput cannot carry both.
+                        // Deliver the replacement with its deletion and leave the next
+                        // insert to the existing deferred-text path.
+                        if let Some(delete) = delete.filter(|_| self.ivars().ime_allowed.get()) {
+                            self.notify_ime_enabled();
+                            if self.ivars().in_key_down.get() {
+                                self.ivars().committed_in_key_down.set(true);
+                            }
+                            let replacement = self.after_deferred_key_text(string);
+                            self.queue_commit(replacement, Some(delete));
+                        } else if self.ivars().in_key_down.get() {
                             self.ivars().deferred_key_text.borrow_mut().push_str(&string);
                         }
                     },

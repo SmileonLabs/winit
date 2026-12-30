@@ -956,3 +956,12 @@ fn macos_korean_retry_preserves_the_previous_syllable() {
     doc.insert("하");
     assert_eq!(doc.substring((255, 2)).unwrap().0, "설하");
 }
+
+#[test]
+fn macos_repeated_jamo_replacement_does_not_consume_the_next_key_text() {
+    let view = source("macos/view.rs");
+    let insert = view_method(&view, "fn insert_text(");
+    let key_text = section(insert, "PlainInsert::KeyText => {", "PlainInsert::Commit if");
+    assert!(!key_text.contains("self.queue_commit(String::new(), delete);"));
+    assert!(key_text.contains("self.queue_commit(replacement, Some(delete));"));
+}
